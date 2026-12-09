@@ -57,10 +57,18 @@ function merge(target, src) {
 
 /** A number, or a [min, max] range -> random value inside the range. */
 function pick(v) {
-  return Array.isArray(v) ? v[0] + Math.random() * (v[1] - v[0]) : v;
+  if (Array.isArray(v)) {
+    var lo = +v[0], hi = +v[1];
+    if (!(lo < hi)) return lo;            // guards NaN / single-value / inverted ranges
+    return lo + Math.random() * (hi - lo);
+  }
+  return v;
 }
 
-function maxOf(v) { return Array.isArray(v) ? Math.max(v[0], v[1]) : v; }
+function maxOf(v) {
+  if (Array.isArray(v)) { var a = +v[0], b = +v[1]; return (a > b ? a : b) || 0; }
+  return v || 0;
+}
 
 function warn(msg) {
   if (typeof console !== 'undefined' && console.warn) console.warn('[Motefield] ' + msg);
@@ -212,6 +220,26 @@ var SHAPES = {
 /** User-registered shapes live here (see Motefield.registerShape). */
 var REGISTRY = {};
 
+/**
+ * Module-level image cache: URL -> { img, ok, fail }.
+ * Lets update()/setOptions reuse an already-decoded <img> instead of
+ * re-fetching and re-decoding the same URL on every option change.
+ */
+var IMG_CACHE = {};
+
+function getCachedImage(src) {
+  var entry = IMG_CACHE[src];
+  if (!entry) {
+    var img = new Image();
+    img.decoding = 'async';
+    entry = IMG_CACHE[src] = { img: img, ok: false, fail: false, cbs: [] };
+    img.onload = function () { entry.ok = true; for (var i = 0; i < entry.cbs.length; i++) entry.cbs[i](true); entry.cbs = []; };
+    img.onerror = function () { entry.fail = true; for (var i = 0; i < entry.cbs.length; i++) entry.cbs[i](false); entry.cbs = []; };
+    img.src = src;
+  }
+  return entry;
+}
+
 /* ========================================================================
  *  Shape-spec normalisation
  *
@@ -342,7 +370,7 @@ function Motefield(target, options) {
   this._boundFrame = this._frame.bind(this);
 
   this._mount(resolveTarget(target));
-  this.ctx = this.canvas.getContext('2d');
+  this.ctx = this.canvas.getContext('2d', this._ctxAttrs());
   if (!this.ctx) throw new Error('Motefield: 2D canvas is not supported here.');
 
   this._measure(true);
@@ -363,6 +391,17 @@ var P = Motefield.prototype;
 P._setStyle = function (el, prop, value) {
   this._restore.push([el, prop, el.style[prop]]);
   el.style[prop] = value;
+};
+
+/**
+ * Canvas 2D context attributes. `desynchronized: true` lets the browser
+ * decouple canvas painting from the main thread where supported, trimming
+ * input-to-pixel latency for interactive effects; it is a hint, ignored
+ * where unsupported. `alpha: true` keeps the background transparent so the
+ * page shows through (a `background` option fills it instead).
+ */
+P._ctxAttrs = function () {
+  return { alpha: true, desynchronized: true };
 };
 
 P._mount = function (host) {
@@ -544,11 +583,13 @@ P._loadImage = function (spec) {
   function fail() { spec.failed = true; spec.kind = 'shape'; spec.name = 'circle'; warn('Could not load image shape.'); if (!self._destroyed) { self._buildSprites(); self._render(); } }
 
   if (typeof src === 'string') {
-    var img = new Image();
-    img.decoding = 'async';
-    spec.el = img;
-    img.onload = ok; img.onerror = fail;
-    img.src = src;
+    /* Reuse a decoded <img> from the module cache so update()/setOptions
+       don't re-fetch the same URL on every option change. */
+    var entry = getCachedImage(src);
+    spec.el = entry.img;
+    if (entry.ok) { spec.ready = true; this._buildSprites(); }
+    else if (entry.fail) { fail(); return; }
+    else { entry.cbs.push(function (succeeded) { succeeded ? ok() : fail(); }); }
   } else {
     spec.el = src;
     if (src.nodeName === 'IMG' && !(src.complete && src.naturalWidth)) {
@@ -1009,13 +1050,17 @@ P.resize = function () {
 P.update = function (partial) {
   if (this._destroyed || !partial) return this;
   var o = this.o;
+  /* Snapshot interaction config before merge so we only rebind listeners
+     when pointer/click actually changed (avoids tearing down and re-adding
+     seven window listeners on every unrelated option change). */
+  var pm = o.pointer.mode, cm = o.click.mode;
   if (partial.preset && PRESETS[partial.preset]) merge(o, PRESETS[partial.preset]);
   merge(o, partial);
   this._quality = 1;
   if ((o.maxCount | 0) > this.maxCount || (o.count | 0) > this.maxCount) this._allocate();
   this._measure(true);
   this._rebuild();
-  this._bind();
+  if (o.pointer.mode !== pm || o.click.mode !== cm) this._bind();
   this._render();
   this._sync();
   return this;
@@ -1137,7 +1182,12 @@ Motefield.scan = function (rootEl) {
     if (el.__motefield) continue;
     var raw = el.getAttribute('data-motefield'), opts = {};
     if (raw) {
-      try { opts = JSON.parse(raw); } catch (e) { opts = { preset: raw.trim() }; }
+      try {
+        var parsed = JSON.parse(raw);
+        /* Only accept a plain options object; a bare number/string/true
+           that happens to be valid JSON is treated as a preset name. */
+        opts = isPlain(parsed) ? parsed : { preset: String(raw).trim() };
+      } catch (e) { opts = { preset: raw.trim() }; }
     }
     el.__motefield = new Motefield(el, opts);
     out.push(el.__motefield);

@@ -17,7 +17,7 @@ A tiny, dependency-free particle field for the 2D canvas, built to be **light on
 
 **[Explore the interactive Motefield demo](https://kavineksith.github.io/motefield/index.html)**
 
-The demo is hosted with GitHub Pages from `demo.html`. Try the particle presets, custom icons, motion, and interaction options directly in your browser.
+The demo is hosted with GitHub Pages from `index.html`. Try the particle presets, custom icons, motion, and interaction options directly in your browser.
 
 ---
 
@@ -397,7 +397,7 @@ Everything is flat in one folder, no subfolders:
 | `motefield.js` | The usable built file (UMD). Produced by `build.mjs`. Works as `<script>`, CommonJS and AMD |
 | `motefield.test.mjs` | Node test suite. Tests the `.mjs` source and the built `.js` |
 | `index.d.ts` | TypeScript types |
-| `demo.html` | Browser demo. Loads `./motefield.js` |
+| `index.html` | Browser demo. Loads `./motefield.js` |
 | `banner.png` | Header image |
 | `LICENSE` | MIT |
 

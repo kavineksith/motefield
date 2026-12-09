@@ -3,35 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Interactive demo of Motefield: a tiny, dependency-free particle field for the 2D canvas with custom icons.">
 <title>Motefield demo</title>
 <style>
   :root { color-scheme: dark; }
-  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0b1020; color: #e8ecf6; }
-  section { position: relative; height: 70vh; display: grid; place-items: center; text-align: center; border-bottom: 1px solid #1c2440; }
-  section > div { position: relative; padding: 1rem 1.5rem; background: #0b1020b3; border-radius: 12px; }
-  h2 { margin: 0 0 .25rem; font-size: 1.25rem; }
-  p { margin: 0; opacity: .75; font-size: .9rem; }
-  #stats { position: fixed; right: 12px; bottom: 12px; font: 12px/1.4 ui-monospace, monospace; background: #000a; padding: 6px 10px; border-radius: 8px; z-index: 10; }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, sans-serif; background: #0b1020; color: #e8ecf6; }
+  section { position: relative; height: clamp(320px, 70vh, 720px); display: grid; place-items: center; text-align: center; border-bottom: 1px solid #1c2440; }
+  section > div { position: relative; padding: 1rem 1.5rem; background: #0b1020b3; border-radius: 12px; max-width: 90%; }
+  h2 { margin: 0 0 .25rem; font-size: clamp(1.1rem, 3vw, 1.25rem); }
+  p { margin: 0; opacity: .75; font-size: clamp(.8rem, 2.5vw, .9rem); }
+  code { font-family: ui-monospace, monospace; }
+  #stats { position: fixed; right: clamp(8px, 2vw, 12px); bottom: clamp(8px, 2vw, 12px);
+    font: 12px/1.4 ui-monospace, monospace; background: #000a; color: #e8ecf6;
+    padding: 6px 10px; border-radius: 8px; z-index: 10; max-width: calc(100% - 24px); }
+  .noscript { padding: 24px; text-align: center; opacity: .85; }
+  @media (prefers-reduced-motion: reduce) {
+    /* The library already honours reduced motion; this just keeps CSS transitions calm. */
+  }
 </style>
 </head>
 <body>
 
 <!-- 1. Emoji + text glyphs, pointer repel, click burst -->
-<section id="a">
+<section id="a" aria-label="Demo: emoji and text glyphs with pointer repel and click burst">
   <div><h2>Emoji &amp; glyphs</h2><p>Move the pointer to repel, click to burst.</p></div>
 </section>
 
 <!-- 2. Inline SVG + SVG path + custom draw function + registered shape -->
-<section id="b">
+<section id="b" aria-label="Demo: SVG, path and custom draw with swirl and link lines">
   <div><h2>SVG, path &amp; custom draw</h2><p>Swirl around the pointer, with link lines.</p></div>
 </section>
 
 <!-- 3. Preset via markup only (no JavaScript options needed) -->
-<section data-motefield="snow">
+<section data-motefield="snow" aria-label="Demo: snow preset declared via markup">
   <div><h2>Preset from markup</h2><p><code>data-motefield="snow"</code></p></div>
 </section>
 
-<div id="stats"></div>
+<noscript><p class="noscript">This demo needs JavaScript enabled to render the particle fields.</p></noscript>
+
+<div id="stats" role="status" aria-live="off" aria-label="Live performance statistics for the two animated fields"></div>
 
 <script src="./motefield.js"></script>
 <script>
@@ -72,11 +83,19 @@
 
   Motefield.scan();   // creates the data-motefield="snow" section
 
+  /* Stats refresh: pauses when the tab is hidden so it burns no CPU while
+     nobody is looking, and cleans up on unload. */
   var el = document.getElementById('stats');
-  setInterval(function () {
+  var statsTimer = null;
+  function tick() {
     var s = a.getStats(), t = b.getStats();
     el.textContent = 'A ' + s.particles + 'p ' + s.fps + 'fps ' + s.frameMs + 'ms | B ' + t.particles + 'p ' + t.fps + 'fps ' + t.frameMs + 'ms';
-  }, 500);
+  }
+  function startStats() { if (!statsTimer) { tick(); statsTimer = setInterval(tick, 500); } }
+  function stopStats() { if (statsTimer) { clearInterval(statsTimer); statsTimer = null; } }
+  document.addEventListener('visibilitychange', function () { document.hidden ? stopStats() : startStats(); });
+  window.addEventListener('beforeunload', stopStats);
+  startStats();
 </script>
 </body>
 </html>
